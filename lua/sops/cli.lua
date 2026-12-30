@@ -26,15 +26,31 @@ local function failure(res)
     return vim.trim(res.stderr or "")
 end
 
+---Start sops; the returned function waits for it. Failing to start, eg. when it
+---is not installed, is reported like any other failure.
+---@param args string[]
+---@param opts vim.SystemOpts?
+---@return fun(): vim.SystemCompleted
+local function start(args, opts)
+    opts = vim.tbl_extend("error", { text = true, timeout = M.timeout }, opts or {})
+    local ok, proc = pcall(vim.system, vim.list_extend({ "sops" }, args), opts)
+    if ok then
+        return function() return proc:wait() end
+    end
+    -- drop the lua source position
+    local err = "cannot run sops: " .. tostring(proc):gsub("^.-:%d+: ", "")
+    return function() return { code = -1, signal = 0, stderr = err } end
+end
+
 ---Start decrypting `path`; the returned function waits for the result.
 ---Reads the file, not the buffer: a child's stdin is a socket, which linux
 ---cannot reopen via /dev/stdin. Only unmodified buffers are decrypted anyway.
 ---@param path string
 ---@return fun(): string[]?, string? wait lines or an error
 function M.decrypt(path)
-    local proc = vim.system({ "sops", "decrypt", path }, { text = true, timeout = M.timeout })
+    local wait = start({ "decrypt", path })
     return function()
-        local res = proc:wait()
+        local res = wait()
         if res.code ~= 0 then return nil, failure(res) end
         return to_lines(res.stdout), nil
     end
@@ -46,15 +62,13 @@ end
 ---@param lines string[]
 ---@return boolean ok, string? err
 function M.encrypt(path, lines)
-    local res = vim.system({ "sops", "edit", path }, {
+    local res = start({ "edit", path }, {
         -- a new file (:saveas) needs .sops.yaml, sops looks from its cwd up
         cwd = vim.fs.dirname(path),
         -- sops prefers SOPS_EDITOR, the user may have it set
         env = { SOPS_EDITOR = editor, EDITOR = editor },
         stdin = to_stdin(lines),
-        text = true,
-        timeout = M.timeout,
-    }):wait()
+    })()
     if res.code ~= 0 and res.code ~= unchanged then return false, failure(res) end
     return true, nil
 end
@@ -65,13 +79,11 @@ end
 ---@param lines string[]
 ---@return string[]? lines, string? err
 function M.encrypt_new(path, lines)
-    local res = vim.system({ "sops", "encrypt", "--filename-override", path }, {
+    local res = start({ "encrypt", "--filename-override", path }, {
         -- sops looks for .sops.yaml from its cwd up
         cwd = vim.fs.dirname(path),
         stdin = to_stdin(lines),
-        text = true,
-        timeout = M.timeout,
-    }):wait()
+    })()
     if res.code ~= 0 then return nil, failure(res) end
     return to_lines(res.stdout), nil
 end

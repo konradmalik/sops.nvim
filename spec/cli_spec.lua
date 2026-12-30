@@ -51,6 +51,33 @@ describe("sops that hangs", function()
     end)
 end)
 
+describe("sops that is not installed", function()
+    local path = vim.env.PATH
+    setup(function() vim.env.PATH = "/nonexistent" end)
+    teardown(function() vim.env.PATH = path end)
+
+    it("is reported when decrypting", function()
+        local lines, err = cli.decrypt("secrets.yaml")()
+
+        assert.is_nil(lines)
+        assert.matches("^cannot run sops: ENOENT", err)
+    end)
+
+    it("is reported when encrypting", function()
+        local ok, err = cli.encrypt("secrets.yaml", { "foo: bar" })
+
+        assert.is_false(ok)
+        assert.matches("^cannot run sops: ENOENT", err)
+    end)
+
+    it("is reported when encrypting a new file", function()
+        local lines, err = cli.encrypt_new("secrets.yaml", { "foo: bar" })
+
+        assert.is_nil(lines)
+        assert.matches("^cannot run sops: ENOENT", err)
+    end)
+end)
+
 describe("sops that is slow", function()
     -- `sops decrypt <path>` prints the file
     local dir = fake_sops('sleep 0.5; cat "$2"')
