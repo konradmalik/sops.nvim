@@ -115,6 +115,19 @@ describe("with a real sops", function()
         assert.are.same({ "foo: changed", "password: " .. secret }, utils.decrypt(encrypted))
     end)
 
+    it("ignores the user's SOPS_EDITOR on write", function()
+        vim.env.SOPS_EDITOR = "false"
+        finally(function() vim.env.SOPS_EDITOR = nil end)
+        local bufnr = utils.open(encrypted)
+        sops.toggle()
+        vim.api.nvim_buf_set_lines(bufnr, 0, 1, false, { "foo: changed" })
+
+        vim.cmd.write()
+
+        assert.is_false(vim.bo[bufnr].modified)
+        assert.are.same({ "foo: changed", "password: " .. secret }, utils.decrypt(encrypted))
+    end)
+
     it("only rewrites the values that changed", function()
         local bufnr = utils.open(encrypted)
         local untouched = vim.fn.split(utils.read(encrypted), "\n")[2]

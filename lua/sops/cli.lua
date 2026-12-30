@@ -49,7 +49,8 @@ function M.encrypt(path, lines)
     local res = vim.system({ "sops", "edit", path }, {
         -- a new file (:saveas) needs .sops.yaml, sops looks from its cwd up
         cwd = vim.fs.dirname(path),
-        env = { EDITOR = editor },
+        -- sops prefers SOPS_EDITOR, the user may have it set
+        env = { SOPS_EDITOR = editor, EDITOR = editor },
         stdin = to_stdin(lines),
         text = true,
         timeout = M.timeout,
