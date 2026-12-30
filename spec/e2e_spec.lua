@@ -251,6 +251,53 @@ describe("with a real sops", function()
         assert.is_false(vim.bo[bufnr].modified)
     end)
 
+    describe("without the key", function()
+        local bufnr
+        before_each(function()
+            bufnr = utils.open(encrypted)
+            sops.toggle()
+            vim.env.SOPS_AGE_KEY_FILE = "/nonexistent"
+        end)
+
+        it("can write the ciphertext of a file opened in plaintext mode", function()
+            vim.cmd.bwipeout()
+            bufnr = utils.open(encrypted)
+            assert.is_true(notified("cannot decrypt"))
+            vim.bo[bufnr].modified = true
+
+            vim.cmd.write()
+
+            assert.is_false(notified("changed on disk"))
+            assert.is_false(vim.bo[bufnr].modified)
+        end)
+
+        it("can write the ciphertext after a reload", function()
+            vim.fn.writefile(vim.fn.readfile(encrypted), encrypted)
+            vim.cmd("edit!")
+            vim.bo[bufnr].filetype = "yaml"
+            assert.is_true(notified("cannot decrypt"))
+            vim.bo[bufnr].modified = true
+
+            vim.cmd.write()
+
+            assert.is_false(notified("changed on disk"))
+            assert.is_false(vim.bo[bufnr].modified)
+        end)
+
+        it("still notices a change on disk when only the filetype is set again", function()
+            local lines = vim.fn.readfile(encrypted)
+            table.insert(lines, "# changed")
+            vim.fn.writefile(lines, encrypted)
+            vim.bo[bufnr].filetype = "yaml"
+            vim.bo[bufnr].modified = true
+
+            pcall(vim.cmd.write)
+
+            assert.is_true(notified("changed on disk"))
+            assert.are.same(lines, vim.fn.readfile(encrypted))
+        end)
+    end)
+
     it("writes once after the buffer was deleted and opened again", function()
         utils.open(encrypted)
         vim.cmd.bdelete()

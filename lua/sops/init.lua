@@ -38,6 +38,15 @@ end
 ---@param bufnr integer
 local function remember(bufnr) vim.b[bufnr].sops_stamp = stamp(vim.api.nvim_buf_get_name(bufnr)) end
 
+---Whether the buffer shows exactly what its file contains.
+---@param bufnr integer
+---@return boolean
+local function shows_file(bufnr)
+    local path = vim.api.nvim_buf_get_name(bufnr)
+    return vim.fn.filereadable(path) == 1
+        and vim.deep_equal(get_lines(bufnr), vim.fn.readfile(path))
+end
+
 ---@param bufnr integer
 ---@param lines string[]
 local function set_lines(bufnr, lines)
@@ -143,6 +152,8 @@ function M.attach(bufnr)
         if vim.bo[bufnr].modified then return end
         -- a reload brings back ciphertext
         vim.b[bufnr].sops_plaintext = not detect.is_encrypted(get_lines(bufnr))
+        -- render does it too, but not when it cannot decrypt
+        if shows_file(bufnr) then remember(bufnr) end
         render(bufnr)
         return
     end
@@ -171,11 +182,8 @@ function M.attach(bufnr)
     })
 
     -- neovim just read the ciphertext
-    if plaintext then
-        render(bufnr)
-    else
-        remember(bufnr)
-    end
+    remember(bufnr)
+    if plaintext then render(bufnr) end
 end
 
 ---Switch every sops buffer between ciphertext and plaintext.
